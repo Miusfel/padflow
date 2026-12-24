@@ -146,6 +146,29 @@ impl GamepadReader {
                     Axis::LeftStickY => self.sticks.left_y = val,
                     Axis::RightStickX => self.sticks.right_x = val,
                     Axis::RightStickY => self.sticks.right_y = val,
+                    // Fallback for Bluetooth HID / WGI controllers reporting triggers on Z axes
+                    Axis::LeftZ => {
+                        if !self.lt_down && val > 0.45 {
+                            self.lt_down = true;
+                            self.pressed.insert(PadButton::LeftTrigger);
+                            out.push(GamepadEvent::ButtonDown(PadButton::LeftTrigger));
+                        } else if self.lt_down && val < 0.25 {
+                            self.lt_down = false;
+                            self.pressed.remove(&PadButton::LeftTrigger);
+                            out.push(GamepadEvent::ButtonUp(PadButton::LeftTrigger));
+                        }
+                    }
+                    Axis::RightZ => {
+                        if !self.rt_down && val > 0.45 {
+                            self.rt_down = true;
+                            self.pressed.insert(PadButton::RightTrigger);
+                            out.push(GamepadEvent::ButtonDown(PadButton::RightTrigger));
+                        } else if self.rt_down && val < 0.25 {
+                            self.rt_down = false;
+                            self.pressed.remove(&PadButton::RightTrigger);
+                            out.push(GamepadEvent::ButtonUp(PadButton::RightTrigger));
+                        }
+                    }
                     _ => {}
                 },
                 _ => {}

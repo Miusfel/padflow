@@ -7,10 +7,7 @@ edition.workspace = true
 anyhow.workspace = true
 padflow-core = { path = "../padflow-core" }
 
-# On Windows, use XInput backend in gilrs for rock-solid Beitong Kunpeng 20 PC mode
-# without WinRT WGI sleep-wake freeze quirks.
-[target.'cfg(windows)'.dependencies]
-gilrs = { version = "0.11", default-features = false, features = ["xinput"] }
-
-[target.'cfg(not(windows))'.dependencies]
-gilrs = "0.11"
+# Use modern Windows.Gaming.Input (WGI) backend on Windows so Bluetooth,
+# 2.4G receiver, and USB wired gamepads (Xbox / Beitong / Switch / DualSense) all work natively.
+[dependencies.gilrs]
+version = "0.11"

@@ -70,7 +70,7 @@ pub fn spawn_engine(shared: Arc<Mutex<SharedState>>) {
         if let Ok(mut st) = shared.lock() {
             st.connected_gamepads = reader.connected_names();
             if st.connected_gamepads.is_empty() {
-                st.push_log("等待手柄连接（请将北通鲲鹏20切至 PC/XInput 模式）".to_string());
+                st.push_log("等待手柄连接（支持蓝牙 / 2.4G 接收器 / USB 有线）".to_string());
             } else {
                 let names = st.connected_gamepads.join(", ");
                 st.push_log(format!("已检测到手柄: {names}"));

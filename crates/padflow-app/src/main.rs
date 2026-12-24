@@ -161,9 +161,9 @@ impl eframe::App for PadFlowApp {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     let gp_status = if st.connected_gamepads.is_empty() {
-                        "未检测到手柄（请确认北通鲲鹏20为 PC/XInput 模式）".to_string()
+                        "未检测到手柄（支持蓝牙 / 2.4G 接收器 / 有线连接）".to_string()
                     } else {
-                        format!("已连接: {}", st.connected_gamepads.join(", "))
+                        format!("已连接 (蓝牙/无线/有线): {}", st.connected_gamepads.join(", "))
                     };
                     let color = if st.connected_gamepads.is_empty() {
                         egui::Color32::from_rgb(245, 175, 80)
