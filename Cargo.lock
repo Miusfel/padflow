@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "padflow-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "padflow-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -2357,7 +2357,7 @@ dependencies = [
 
 [[package]]
 name = "padflow-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gilrs",
@@ -2367,7 +2367,7 @@ dependencies = [
 
 [[package]]
 name = "padflow-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "padflow-core",
