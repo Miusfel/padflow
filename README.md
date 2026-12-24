@@ -56,7 +56,15 @@ cargo run --release -p padflow-app
 
 - **Windows 配置文件路径**：`%APPDATA%\PadFlow\PadFlow\config\config.toml`
 - **macOS 配置文件路径**：`~/Library/Application Support/dev.PadFlow.PadFlow/config.toml`
-- **macOS 首次运行权限**：请在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 `padflow-app`（用于触发应用自带听写、模式切换和全局快捷键）。
+- **macOS 首次运行提示**：
+  1. 若从 GitHub Release 下载自签名的 `PadFlow.app` 遇到 Gatekeeper 提示，执行一次 `xattr -dr com.apple.quarantine PadFlow.app`（或在「系统设置 → 隐私与安全性」点击「仍要打开」）。
+  2. 请在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 `PadFlow`（用于触发应用自带听写、模式切换和全局快捷键）。
+
+## 发布签名（GitHub Actions Secrets）
+
+Release 工作流支持对 **Windows `.exe`**（`signtool` SHA-256）和 **macOS `PadFlow.app`**（`codesign`）自动签名，只需在仓库 `Settings → Secrets and variables → Actions` 配置以下两个加密 Secret：
+- `SIGNING_CERT_P12_B64`：PKCS#12 (`.p12`) 证书文件的 Base64 编码
+- `SIGNING_CERT_PASSWORD`：`.p12` 证书密码
 
 ## 许可证
 

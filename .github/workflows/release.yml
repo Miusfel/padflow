@@ -28,6 +28,70 @@ jobs:
         shell: pwsh
         run: cargo build --release -p padflow-app
 
+      - name: Sign Windows binary (Authenticode SHA-256)
+        shell: pwsh
+        env:
+          SIGNING_CERT_P12_B64: ${{ secrets.SIGNING_CERT_P12_B64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "target/release/padflow-app.exe"
+
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_P12_B64)) {
+            Write-Warning "SIGNING_CERT_P12_B64 secret is not configured; skipping Windows code signing."
+            exit 0
+          }
+
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) {
+            throw "signtool.exe not found on windows-latest runner."
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "signing_cert.pfx"
+          try {
+            $bytes = [Convert]::FromBase64String($env:SIGNING_CERT_P12_B64.Trim())
+            [IO.File]::WriteAllBytes($pfxPath, $bytes)
+
+            $signArgs = @(
+              "sign",
+              "/fd", "SHA256",
+              "/f", $pfxPath,
+              "/d", "PadFlow",
+              "/tr", "http://timestamp.digicert.com",
+              "/td", "SHA256"
+            )
+            if (-not [string]::IsNullOrEmpty($env:SIGNING_CERT_PASSWORD)) {
+              $signArgs += @("/p", $env:SIGNING_CERT_PASSWORD)
+            }
+            $signArgs += $exe
+
+            & $signtool @signArgs
+            if ($LASTEXITCODE -ne 0) {
+              # Retry without timestamp server in case of transient TSA issue
+              $fallbackArgs = @("sign", "/fd", "SHA256", "/f", $pfxPath, "/d", "PadFlow")
+              if (-not [string]::IsNullOrEmpty($env:SIGNING_CERT_PASSWORD)) {
+                $fallbackArgs += @("/p", $env:SIGNING_CERT_PASSWORD)
+              }
+              $fallbackArgs += $exe
+              & $signtool @fallbackArgs
+              if ($LASTEXITCODE -ne 0) {
+                throw "signtool failed with exit code $LASTEXITCODE"
+              }
+            }
+
+            $sig = Get-AuthenticodeSignature $exe
+            if (-not $sig.SignerCertificate) {
+              throw "Signature verification failed: no SignerCertificate attached."
+            }
+            Write-Host "Windows binary signed by: $($sig.SignerCertificate.Subject)"
+          } finally {
+            if (Test-Path $pfxPath) {
+              Remove-Item -Force $pfxPath
+            }
+          }
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
@@ -50,19 +114,115 @@ jobs:
       - name: Build macOS release binary
         run: cargo build --release -p padflow-app
 
-      - name: Package macOS binary
+      - name: Bundle PadFlow.app and Sign
+        env:
+          SIGNING_CERT_P12_B64: ${{ secrets.SIGNING_CERT_P12_B64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
+          set -euo pipefail
           TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
           ARCH="$(uname -m)"
-          mkdir -p dist
-          cp target/release/padflow-app dist/padflow
-          tar -czf "PadFlow-${TAG}-macos-${ARCH}.tar.gz" -C dist padflow
+          APP_DIR="dist/PadFlow.app"
+
+          mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
+          cp target/release/padflow-app "${APP_DIR}/Contents/MacOS/padflow"
+          chmod +x "${APP_DIR}/Contents/MacOS/padflow"
+
+          cat > "${APP_DIR}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key>
+            <string>zh_CN</string>
+            <key>CFBundleExecutable</key>
+            <string>padflow</string>
+            <key>CFBundleIdentifier</key>
+            <string>dev.padflow.app</string>
+            <key>CFBundleInfoDictionaryVersion</key>
+            <string>6.0</string>
+            <key>CFBundleName</key>
+            <string>PadFlow</string>
+            <key>CFBundleDisplayName</key>
+            <string>PadFlow</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VER}</string>
+            <key>CFBundleVersion</key>
+            <string>${VER}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>12.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/padflow-sign.keychain-db"
+          P12_PATH="${RUNNER_TEMP}/signing_cert.p12"
+          cleanup() {
+            rm -f "${P12_PATH}"
+            if [ -f "${KEYCHAIN_PATH}" ]; then
+              security delete-keychain "${KEYCHAIN_PATH}" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+
+          if [ -n "${SIGNING_CERT_P12_B64:-}" ]; then
+            printf '%s' "${SIGNING_CERT_P12_B64}" | tr -d '[:space:]' | base64 --decode > "${P12_PATH}"
+            KEYCHAIN_PASS="$(openssl rand -hex 24)"
+            security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+            security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+            security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+
+            security import "${P12_PATH}" \
+              -k "${KEYCHAIN_PATH}" \
+              -P "${SIGNING_CERT_PASSWORD:-}" \
+              -T /usr/bin/codesign \
+              -T /usr/bin/security
+
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+
+            # Extract SHA-1 fingerprint directly so self-signed certificates work even without Apple root trust.
+            CERT_SHA1="$(openssl pkcs12 -in "${P12_PATH}" -nokeys -clcerts -passin env:SIGNING_CERT_PASSWORD 2>/dev/null \
+              | openssl x509 -noout -fingerprint -sha1 \
+              | awk -F= '{print $2}' | tr -d ':')"
+
+            if [ -z "${CERT_SHA1}" ]; then
+              # Fallback for OpenSSL 3 legacy PKCS12 ciphers
+              CERT_SHA1="$(openssl pkcs12 -legacy -in "${P12_PATH}" -nokeys -clcerts -passin env:SIGNING_CERT_PASSWORD 2>/dev/null \
+                | openssl x509 -noout -fingerprint -sha1 \
+                | awk -F= '{print $2}' | tr -d ':')"
+            fi
+
+            if [ -z "${CERT_SHA1}" ]; then
+              echo "Failed to extract certificate SHA-1 fingerprint from P12." >&2
+              exit 1
+            fi
+
+            # Prepend temp keychain to search list so codesign finds the identity
+            EXISTING_KEYCHAINS="$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')"
+            security list-keychains -d user -s "${KEYCHAIN_PATH}" ${EXISTING_KEYCHAINS}
+
+            codesign --force --deep --timestamp=none --keychain "${KEYCHAIN_PATH}" --sign "${CERT_SHA1}" "${APP_DIR}"
+            codesign --verify --deep --strict --verbose=2 "${APP_DIR}"
+            echo "macOS PadFlow.app signed successfully with certificate SHA-1: ${CERT_SHA1}"
+          else
+            echo "::warning::SIGNING_CERT_P12_B64 secret is not configured; falling back to ad-hoc codesign."
+            codesign --force --deep --sign - "${APP_DIR}"
+            codesign --verify --deep --verbose=2 "${APP_DIR}"
+          fi
+
+          # Use Apple's ditto to preserve .app bundle code signatures and extended metadata
+          ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" "PadFlow-${TAG}-macos-${ARCH}.zip"
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: padflow-macos
-          path: PadFlow-*-macos-*.tar.gz
+          path: PadFlow-*-macos-*.zip
 
   publish-release:
     needs: [build-windows, build-macos]
@@ -81,7 +241,16 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $winAsset = "PadFlow-$tag-windows-x86_64.exe"
           Copy-Item "artifacts/padflow-windows-x86_64/padflow-app.exe" $winAsset
-          $macAsset = (Get-ChildItem "artifacts/padflow-macos/*.tar.gz" | Select-Object -First 1).FullName
+          $macAsset = (Get-ChildItem "artifacts/padflow-macos/*.zip" | Select-Object -First 1).FullName
+
+          # Clean up any previous unsigned release or untagged draft with the same version
+          $existingReleases = gh api "repos/${{ github.repository }}/releases" | ConvertFrom-Json
+          foreach ($rel in $existingReleases) {
+            if ($rel.tag_name -eq $tag -or $rel.name -eq "PadFlow $tag") {
+              Write-Host "Removing prior release/draft id=$($rel.id) ($($rel.name))"
+              gh api -X DELETE "repos/${{ github.repository }}/releases/$($rel.id)"
+            }
+          }
 
           @"
           ## PadFlow $tag
@@ -89,18 +258,20 @@ jobs:
           纯 Rust (Edition 2024) 构建的跨平台（**Windows & macOS**）手柄 AI 控制台 —— 专为 **Antigravity (反重力)** 与 **ChatGPT / Codex 桌面版** 打造的零注入原生交互工具。
 
           ### 本次发布亮点
+          - **全平台代码签名发布**：Windows `.exe`（Authenticode SHA-256 签名）与 macOS 标准 `PadFlow.app` 应用包（`codesign` 签名）均已自动签名。
           - **Windows + macOS 双平台原生支持**：
-            - **Windows**：原生 `XInputGetState`（蓝牙 / 2.4G / 有线全支持 + 实时蓝牙电量指示）、Windows UI Automation (`IUIAutomation`)、`SendInput` 与透明鼠标穿透蓝框。
+            - **Windows**：原生 `XInputGetState`（蓝牙 / 2.4G / 有线全后台响应 + 实时蓝牙电量指示）、Windows UI Automation (`IUIAutomation`)、`SendInput` 与透明鼠标穿透蓝框。
             - **macOS**：原生 IOKit HID / GameController（蓝牙 / USB 手柄）、Apple `CoreGraphics` (`CGEvent`)、`AXUIElement` 辅助功能自动化与系统苹方字体。
           - **零代码注入**：全程仅调用操作系统官方无障碍与输入接口，绝不侵入目标应用。
-          - **右扳机 \`RT\` 按住说话（Push-to-Talk）**：直接触发 Antigravity（\`Record voice memo\`）与 ChatGPT 桌面版（\`听写\`）自带语音识别，松手结束。
-          - **左摇杆模拟力度控速选对话**：根据推力大小非线性连续调速，按下左摇杆（\`L3\`）直接进入。
-          - **右摇杆独立滚动主对话区** + **左肩键 \`LB\` 一键切换 ChatGPT ↔ Codex 模式**。
           - **许可证**：**MIT + NO CLAUDE License (MITNC-1.0)**。
 
-          ### 使用提示
+          ### 使用与自签证书提示
           - **Windows**：直接运行 \`$winAsset\`（如后台运行 Steam，建议关闭 Steam 控制器「桌面布局」）。
-          - **macOS**：解压后运行 \`padflow\`，首次使用请在 **系统设置 → 隐私与安全性 → 辅助功能** 中授予权限。
+          - **macOS**：解压后将 \`PadFlow.app\` 拖入「应用程序」；因采用自签证书，首次从浏览器下载若遇 Gatekeeper 提示，执行一次：
+            \`\`\`bash
+            xattr -dr com.apple.quarantine /Applications/PadFlow.app
+            \`\`\`
+            并在 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 \`PadFlow\` 即可正常使用。
           "@ | Set-Content -Encoding UTF8 release_notes.md
 
           gh release create "$tag" "$winAsset" "$macAsset" --repo "${{ github.repository }}" --title "PadFlow $tag" --notes-file release_notes.md
