@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   build-windows:
@@ -164,7 +163,7 @@ jobs:
           KEYCHAIN_PATH="${RUNNER_TEMP}/padflow-sign.keychain-db"
           P12_PATH="${RUNNER_TEMP}/signing_cert.p12"
           cleanup() {
-            rm -f "${P12_PATH}"
+            rm -f "${P12_PATH}" "$P12_PATH.apple" "$P12_PATH.crt"
             if [ -f "${KEYCHAIN_PATH}" ]; then
               security delete-keychain "${KEYCHAIN_PATH}" >/dev/null 2>&1 || true
             fi
@@ -173,35 +172,29 @@ jobs:
 
           if [ -n "${SIGNING_CERT_P12_B64:-}" ]; then
             printf '%s' "${SIGNING_CERT_P12_B64}" | tr -d '[:space:]' | base64 --decode > "${P12_PATH}"
-            KEYCHAIN_PASS="$(openssl rand -hex 24)"
+            # Repackage the same identity for Apple Security without writing plaintext keys.
+            export KEYCHAIN_PASS="$(openssl rand -hex 24)"
+            OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+            read_identity() {
+              "$OPENSSL" pkcs12 -legacy -in "$P12_PATH" -passin env:SIGNING_CERT_PASSWORD "$@"
+            }
+            CERT_SHA1="$(read_identity -nokeys -clcerts | "$OPENSSL" x509 -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')"
+            [[ "$CERT_SHA1" =~ ^[0-9A-Fa-f]{40}$ ]]
+            read_identity -nokeys -clcerts > "$P12_PATH.crt"
+            read_identity -noenc -nocerts | "$OPENSSL" pkcs12 -export -inkey /dev/stdin -in "$P12_PATH.crt" \
+              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+              -passout env:KEYCHAIN_PASS -out "$P12_PATH.apple"
             security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
             security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
             security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
 
-            security import "${P12_PATH}" \
+            security import "$P12_PATH.apple" \
               -k "${KEYCHAIN_PATH}" \
-              -P "${SIGNING_CERT_PASSWORD:-}" \
+              -P "$KEYCHAIN_PASS" \
               -T /usr/bin/codesign \
               -T /usr/bin/security
 
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
-
-            # Extract SHA-1 fingerprint directly so self-signed certificates work even without Apple root trust.
-            CERT_SHA1="$(openssl pkcs12 -in "${P12_PATH}" -nokeys -clcerts -passin env:SIGNING_CERT_PASSWORD 2>/dev/null \
-              | openssl x509 -noout -fingerprint -sha1 \
-              | awk -F= '{print $2}' | tr -d ':')"
-
-            if [ -z "${CERT_SHA1}" ]; then
-              # Fallback for OpenSSL 3 legacy PKCS12 ciphers
-              CERT_SHA1="$(openssl pkcs12 -legacy -in "${P12_PATH}" -nokeys -clcerts -passin env:SIGNING_CERT_PASSWORD 2>/dev/null \
-                | openssl x509 -noout -fingerprint -sha1 \
-                | awk -F= '{print $2}' | tr -d ':')"
-            fi
-
-            if [ -z "${CERT_SHA1}" ]; then
-              echo "Failed to extract certificate SHA-1 fingerprint from P12." >&2
-              exit 1
-            fi
 
             # Prepend temp keychain to search list so codesign finds the identity
             EXISTING_KEYCHAINS="$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')"
@@ -278,13 +271,3 @@ jobs:
           Set-Content -Path release_notes.md -Value $notes -Encoding UTF8
 
           gh release create "$tag" "$winAsset" "$macAsset" --repo "${{ github.repository }}" --title "PadFlow $tag" --notes-file release_notes.md
-
-          # Clean up older completed GitHub Actions workflow runs (keep current run)
-          $currentRunId = "${{ github.run_id }}"
-          $runs = (gh api "repos/${{ github.repository }}/actions/runs?per_page=100" | ConvertFrom-Json).workflow_runs
-          foreach ($run in $runs) {
-            if ("$($run.id)" -ne $currentRunId -and $run.status -eq "completed") {
-              Write-Host "Deleting old workflow run id=$($run.id) ($($run.name) #$($run.run_number))"
-              gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$($run.id)" 2>$null
-            }
-          }
