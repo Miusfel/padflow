@@ -253,8 +253,8 @@ jobs:
             }
           }
 
-          @"
-          ## PadFlow $tag
+          $notes = @'
+          ## PadFlow __TAG__
 
           纯 Rust (Edition 2024) 构建的跨平台（**Windows & macOS**）手柄 AI 控制台 —— 专为 **Antigravity (反重力)** 与 **ChatGPT / Codex 桌面版** 打造的零注入原生交互工具。
 
@@ -267,13 +267,15 @@ jobs:
           - **许可证**：**MIT + NO CLAUDE License (MITNC-1.0)**。
 
           ### 使用与自签证书提示
-          - **Windows**：直接运行 \`$winAsset\`（如后台运行 Steam，建议关闭 Steam 控制器「桌面布局」）。
-          - **macOS**：解压后将 \`PadFlow.app\` 拖入「应用程序」；因采用自签证书，首次从浏览器下载若遇 Gatekeeper 提示，执行一次：
-            \`\`\`bash
+          - **Windows**：直接运行 `__WIN_ASSET__`（如后台运行 Steam，建议关闭 Steam 控制器「桌面布局」）。
+          - **macOS**：解压后将 `PadFlow.app` 拖入「应用程序」；因采用自签证书，首次从浏览器下载若遇 Gatekeeper 提示，执行一次：
+            ```bash
             xattr -dr com.apple.quarantine /Applications/PadFlow.app
-            \`\`\`
-            并在 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 \`PadFlow\` 即可正常使用。
-          "@ | Set-Content -Encoding UTF8 release_notes.md
+            ```
+            并在 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 `PadFlow` 即可正常使用。
+          '@
+          $notes = $notes.Replace('__TAG__', $tag).Replace('__WIN_ASSET__', $winAsset)
+          Set-Content -Path release_notes.md -Value $notes -Encoding UTF8
 
           gh release create "$tag" "$winAsset" "$macAsset" --repo "${{ github.repository }}" --title "PadFlow $tag" --notes-file release_notes.md
 
