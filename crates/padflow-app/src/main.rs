@@ -8,6 +8,7 @@ use padflow_core::{
     Action, KeyCode, Modifier, PadButton, PresetAction, config_file_path, default_config,
     load_or_create_config, save_config,
 };
+use padflow_input::ConnectionKind;
 use std::collections::HashSet;
 use std::fs;
 use std::sync::{Arc, Mutex};
@@ -160,15 +161,28 @@ impl eframe::App for PadFlowApp {
 
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    let gp_status = if st.connected_gamepads.is_empty() {
-                        "未检测到手柄（支持蓝牙 / 2.4G 接收器 / 有线连接）".to_string()
+                    let (gp_status, color) = if st.connected_gamepads.is_empty() {
+                        (
+                            "未检测到手柄（支持蓝牙 / 2.4G 接收器 / 有线连接）".to_string(),
+                            egui::Color32::from_rgb(245, 175, 80),
+                        )
                     } else {
-                        format!("已连接 (蓝牙/无线/有线): {}", st.connected_gamepads.join(", "))
-                    };
-                    let color = if st.connected_gamepads.is_empty() {
-                        egui::Color32::from_rgb(245, 175, 80)
-                    } else {
-                        egui::Color32::from_rgb(90, 220, 140)
+                        let any_bt = st
+                            .connected_gamepads
+                            .iter()
+                            .any(|g| g.connection == ConnectionKind::Bluetooth);
+                        let labels: Vec<String> = st
+                            .connected_gamepads
+                            .iter()
+                            .map(|g| g.display_label())
+                            .collect();
+                        let icon = if any_bt { "🔵 " } else { "🟢 " };
+                        let col = if any_bt {
+                            egui::Color32::from_rgb(95, 185, 255)
+                        } else {
+                            egui::Color32::from_rgb(90, 220, 140)
+                        };
+                        (format!("{icon}{}", labels.join(" | ")), col)
                     };
                     ui.colored_label(color, gp_status);
                     ui.separator();

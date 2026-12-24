@@ -1,5 +1,5 @@
 use padflow_core::{AppConfig, ButtonStateMachine, PadButton};
-use padflow_input::{GamepadEvent, GamepadReader, StickState};
+use padflow_input::{ConnectedGamepadInfo, GamepadEvent, GamepadReader, StickState};
 use padflow_win::{ForegroundWindowInfo, InputInjector, SendInputInjector, get_foreground_window_info};
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -12,7 +12,7 @@ pub struct SharedState {
     pub selected_profile_idx: usize,
     pub active_profile_idx: usize,
     pub pause_when_self_focused: bool,
-    pub connected_gamepads: Vec<String>,
+    pub connected_gamepads: Vec<ConnectedGamepadInfo>,
     pub pressed_buttons: HashSet<PadButton>,
     pub last_pressed_button: Option<PadButton>,
     pub sticks: StickState,
@@ -68,12 +68,16 @@ pub fn spawn_engine(shared: Arc<Mutex<SharedState>>) {
         let mut last_sidebar_step = Instant::now();
 
         if let Ok(mut st) = shared.lock() {
-            st.connected_gamepads = reader.connected_names();
+            st.connected_gamepads = reader.connected_gamepads();
             if st.connected_gamepads.is_empty() {
                 st.push_log("等待手柄连接（支持蓝牙 / 2.4G 接收器 / USB 有线）".to_string());
             } else {
-                let names = st.connected_gamepads.join(", ");
-                st.push_log(format!("已检测到手柄: {names}"));
+                let names: Vec<String> = st
+                    .connected_gamepads
+                    .iter()
+                    .map(|g| g.display_label())
+                    .collect();
+                st.push_log(format!("已检测到手柄: {}", names.join(", ")));
             }
         }
 
@@ -112,12 +116,12 @@ pub fn spawn_engine(shared: Arc<Mutex<SharedState>>) {
 
                 for ev in &events {
                     match ev {
-                        GamepadEvent::Connected(name) => {
-                            st.connected_gamepads = reader.connected_names();
-                            st.push_log(format!("手柄已连接: {name}"));
+                        GamepadEvent::Connected(info) => {
+                            st.connected_gamepads = reader.connected_gamepads();
+                            st.push_log(format!("手柄已连接: {}", info.display_label()));
                         }
                         GamepadEvent::Disconnected(name) => {
-                            st.connected_gamepads = reader.connected_names();
+                            st.connected_gamepads = reader.connected_gamepads();
                             st.push_log(format!("手柄已断开: {name}"));
                             sm.clear();
                         }
@@ -127,6 +131,9 @@ pub fn spawn_engine(shared: Arc<Mutex<SharedState>>) {
                         GamepadEvent::ButtonUp(_) => {}
                     }
                 }
+
+                // Periodically keep battery / Bluetooth badge synced
+                st.connected_gamepads = reader.connected_gamepads();
 
                 st.pressed_buttons = reader.pressed_buttons().clone();
                 st.sticks = reader.sticks().clone();
