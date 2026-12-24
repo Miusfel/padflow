@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-windows:
@@ -275,3 +276,13 @@ jobs:
           "@ | Set-Content -Encoding UTF8 release_notes.md
 
           gh release create "$tag" "$winAsset" "$macAsset" --repo "${{ github.repository }}" --title "PadFlow $tag" --notes-file release_notes.md
+
+          # Clean up older completed GitHub Actions workflow runs (keep current run)
+          $currentRunId = "${{ github.run_id }}"
+          $runs = (gh api "repos/${{ github.repository }}/actions/runs?per_page=100" | ConvertFrom-Json).workflow_runs
+          foreach ($run in $runs) {
+            if ("$($run.id)" -ne $currentRunId -and $run.status -eq "completed") {
+              Write-Host "Deleting old workflow run id=$($run.id) ($($run.name) #$($run.run_number))"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$($run.id)" 2>$null
+            }
+          }
