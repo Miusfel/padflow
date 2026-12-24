@@ -1,0 +1,16 @@
+[package]
+name = "padflow-input"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+padflow-core = { path = "../padflow-core" }
+
+# On Windows, use XInput backend in gilrs for rock-solid Beitong Kunpeng 20 PC mode
+# without WinRT WGI sleep-wake freeze quirks.
+[target.'cfg(windows)'.dependencies]
+gilrs = { version = "0.11", default-features = false, features = ["xinput"] }
+
+[target.'cfg(not(windows))'.dependencies]
+gilrs = "0.11"
