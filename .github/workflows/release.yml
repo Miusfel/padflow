@@ -163,7 +163,7 @@ jobs:
           KEYCHAIN_PATH="${RUNNER_TEMP}/padflow-sign.keychain-db"
           P12_PATH="${RUNNER_TEMP}/signing_cert.p12"
           cleanup() {
-            rm -f "${P12_PATH}" "$P12_PATH.apple" "$P12_PATH.crt"
+            rm -f "${P12_PATH}" "$P12_PATH.apple.p12" "$P12_PATH.crt"
             if [ -f "${KEYCHAIN_PATH}" ]; then
               security delete-keychain "${KEYCHAIN_PATH}" >/dev/null 2>&1 || true
             fi
@@ -183,12 +183,12 @@ jobs:
             read_identity -nokeys -clcerts > "$P12_PATH.crt"
             read_identity -noenc -nocerts | "$OPENSSL" pkcs12 -export -inkey /dev/stdin -in "$P12_PATH.crt" \
               -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
-              -passout env:KEYCHAIN_PASS -out "$P12_PATH.apple"
+              -passout env:KEYCHAIN_PASS -out "$P12_PATH.apple.p12"
             security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
             security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
             security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
 
-            security import "$P12_PATH.apple" \
+            security import "$P12_PATH.apple.p12" -f pkcs12 \
               -k "${KEYCHAIN_PATH}" \
               -P "$KEYCHAIN_PASS" \
               -T /usr/bin/codesign \
