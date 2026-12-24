@@ -1,5 +1,7 @@
 pub mod foreground;
 pub mod injector;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod overlay;
 pub mod uia;
 

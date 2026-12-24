@@ -42,28 +42,41 @@ fn main() -> eframe::Result {
 
 fn setup_chinese_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
+    #[cfg(windows)]
     let candidates = [
         r"C:\Windows\Fonts\msyh.ttc",
         r"C:\Windows\Fonts\msyh.ttf",
         r"C:\Windows\Fonts\simhei.ttf",
         r"C:\Windows\Fonts\simsun.ttc",
     ];
+    #[cfg(target_os = "macos")]
+    let candidates = [
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/STHeiti Light.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+    ];
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let candidates = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    ];
     for path in candidates {
         if let Ok(bytes) = fs::read(path) {
             fonts.font_data.insert(
-                "win_cjk".to_owned(),
+                "sys_cjk".to_owned(),
                 egui::FontData::from_owned(bytes).into(),
             );
             fonts
                 .families
                 .entry(egui::FontFamily::Proportional)
                 .or_default()
-                .insert(0, "win_cjk".to_owned());
+                .insert(0, "sys_cjk".to_owned());
             fonts
                 .families
                 .entry(egui::FontFamily::Monospace)
                 .or_default()
-                .push("win_cjk".to_owned());
+                .push("sys_cjk".to_owned());
             break;
         }
     }

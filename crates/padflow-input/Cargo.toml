@@ -15,3 +15,8 @@ windows = { version = "0.61", features = [
     "Win32_UI_Input",
     "Win32_UI_Input_XboxController",
 ] }
+
+# On macOS (and Linux), use gilrs (IOKit HID / GameController on macOS) which natively supports
+# Bluetooth and USB Xbox / Beitong / DualSense / Switch controllers even in the background.
+[target.'cfg(not(windows))'.dependencies]
+gilrs = "0.11"

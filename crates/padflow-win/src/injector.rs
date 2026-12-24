@@ -1,5 +1,5 @@
 use anyhow::Result;
-use padflow_core::{Action, KeyCode, Modifier, PresetAction};
+use padflow_core::Action;
 
 /// Output backend abstraction.
 /// Phase 1 uses user-mode Win32 `SendInput`; future phases can swap in a VHF Virtual HID driver
@@ -22,6 +22,7 @@ impl SendInputInjector {
 #[cfg(windows)]
 mod win_impl {
     use super::*;
+    use padflow_core::{KeyCode, Modifier, PresetAction};
     use std::mem::size_of;
     use std::thread;
     use std::time::Duration;
@@ -320,7 +321,11 @@ impl InputInjector for SendInputInjector {
                 Action::TypeText(text) => win_impl::send_unicode_text(text),
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            crate::macos::execute_action(action)?;
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
         {
             let _ = action;
         }
@@ -332,7 +337,11 @@ impl InputInjector for SendInputInjector {
         {
             win_impl::send_wheel(delta_notches);
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            crate::macos::send_wheel(delta_notches);
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
         {
             let _ = delta_notches;
         }
@@ -344,7 +353,11 @@ impl InputInjector for SendInputInjector {
         {
             win_impl::send_wheel_main_chat(delta_notches);
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            crate::macos::send_wheel_main_chat(delta_notches);
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
         {
             let _ = delta_notches;
         }

@@ -453,7 +453,11 @@ pub fn invoke_app_dictation_button() -> Result<String> {
     {
         win_uia::invoke_app_dictation_button()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::invoke_app_dictation_button()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         Ok("unsupported".to_string())
     }
@@ -464,7 +468,11 @@ pub fn sidebar_move_focus(delta: i32) -> Result<String> {
     {
         win_uia::sidebar_move_focus(delta)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::sidebar_move_focus(delta)
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = delta;
         Ok("unsupported".to_string())
@@ -476,7 +484,11 @@ pub fn toggle_chatgpt_mode() -> Result<String> {
     {
         win_uia::toggle_chatgpt_mode()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::toggle_chatgpt_mode()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         Ok("unsupported".to_string())
     }
@@ -487,7 +499,11 @@ pub fn sidebar_open_focused() -> Result<String> {
     {
         win_uia::sidebar_open_focused()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::sidebar_open_focused()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         Ok("unsupported".to_string())
     }

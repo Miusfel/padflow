@@ -1,11 +1,13 @@
 # PadFlow
 
-> 用现代 Rust 构建的 Windows 手柄 AI 控制台 —— 专为 **Antigravity (反重力)** 与 **ChatGPT / Codex 桌面版** 打造的零注入原生手柄交互工具。
+> 用现代 Rust 构建的 **Windows & macOS** 手柄 AI 控制台 —— 专为 **Antigravity (反重力)** 与 **ChatGPT / Codex 桌面版** 打造的零注入原生手柄交互工具。
 
 ## 核心特性
 
 - **纯 Rust 现代技术栈（Edition 2024）**：轻量单文件原生 GPU 渲染 GUI（`eframe` / `egui`），无需 Electron / WebView 运行时。
-- **零代码注入（Zero Code Injection）**：全程仅使用微软官方标准 **Windows UI Automation (`IUIAutomation`)** 与 **Win32 `SendInput`**，绝不向目标应用注入 DLL、Hook 或修改内存。
+- **零代码注入（Zero Code Injection）**：
+  - **Windows**：原生 `XInput`（蓝牙 / 2.4G / 有线全后台响应 + 蓝牙/电量指示）+ Windows UI Automation (`IUIAutomation`) + `SendInput` + 原生 Win32 透明鼠标穿透高亮框。
+  - **macOS**：原生 IOKit HID / GameController（蓝牙 / USB）+ Apple `CoreGraphics` (`CGEvent`) + `AXUIElement` 辅助功能 API + 系统苹方字体。
 - **应用自带语音听写（Push-to-Talk）**：按住右扳机 `RT` 直接触发 Antigravity（`Record voice memo`）或 ChatGPT 桌面版（`听写`）自带麦克风，松开即结束听写，无需忍受系统语音输入。
 - **左摇杆模拟力度控速选对话**：
   - 按摇杆推力大小非线性连续调速（轻推慢选、重推高速浏览、松手立即刹停）。
@@ -46,13 +48,15 @@ padflow/
 
 ## 构建与运行
 
-需要 Windows 10/11 与 Rust 工具链（Edition 2024）：
+支持 **Windows 10/11** 与 **macOS (Apple Silicon / Intel)**，需要 Rust 工具链（Edition 2024）：
 
-```powershell
+```bash
 cargo run --release -p padflow-app
 ```
 
-配置文件自动保存在 `%APPDATA%\PadFlow\PadFlow\config\config.toml`。
+- **Windows 配置文件路径**：`%APPDATA%\PadFlow\PadFlow\config\config.toml`
+- **macOS 配置文件路径**：`~/Library/Application Support/dev.PadFlow.PadFlow/config.toml`
+- **macOS 首次运行权限**：请在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 `padflow-app`（用于触发应用自带听写、模式切换和全局快捷键）。
 
 ## 许可证
 

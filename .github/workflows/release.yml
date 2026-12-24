@@ -23,12 +23,55 @@ jobs:
           rustup update stable
           rustup default stable
           rustc --version
-          cargo --version
 
-      - name: Build release binary
+      - name: Build Windows release binary
         shell: pwsh
+        run: cargo build --release -p padflow-app
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: padflow-windows-x86_64
+          path: target/release/padflow-app.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
         run: |
-          cargo build --release -p padflow-app
+          git clone --depth 1 --branch "${{ github.ref_name }}" "https://github.com/${{ github.repository }}.git" .
+
+      - name: Update Rust stable toolchain
+        run: |
+          rustup update stable
+          rustup default stable
+          rustc --version
+
+      - name: Build macOS release binary
+        run: cargo build --release -p padflow-app
+
+      - name: Package macOS binary
+        run: |
+          TAG="${{ github.ref_name }}"
+          ARCH="$(uname -m)"
+          mkdir -p dist
+          cp target/release/padflow-app dist/padflow
+          tar -czf "PadFlow-${TAG}-macos-${ARCH}.tar.gz" -C dist padflow
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: padflow-macos
+          path: PadFlow-*-macos-*.tar.gz
+
+  publish-release:
+    needs: [build-windows, build-macos]
+    runs-on: windows-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
 
       - name: Publish GitHub Release
         shell: pwsh
@@ -36,26 +79,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $asset = "PadFlow-$tag-windows-x86_64.exe"
-          Copy-Item "target/release/padflow-app.exe" $asset
+          $winAsset = "PadFlow-$tag-windows-x86_64.exe"
+          Copy-Item "artifacts/padflow-windows-x86_64/padflow-app.exe" $winAsset
+          $macAsset = (Get-ChildItem "artifacts/padflow-macos/*.tar.gz" | Select-Object -First 1).FullName
 
           @"
           ## PadFlow $tag
 
-          纯 Rust (Edition 2024) 构建的 Windows 手柄 AI 控制台 —— 专为 **Antigravity (反重力)** 与 **ChatGPT / Codex 桌面版** 打造的零注入原生交互工具。
+          纯 Rust (Edition 2024) 构建的跨平台（**Windows & macOS**）手柄 AI 控制台 —— 专为 **Antigravity (反重力)** 与 **ChatGPT / Codex 桌面版** 打造的零注入原生交互工具。
 
           ### 本次发布亮点
-          - **零代码注入**：全程基于微软官方 Windows UI Automation (\`IUIAutomation\`) 与 Win32 \`SendInput\`，绝不侵入目标应用。
+          - **Windows + macOS 双平台原生支持**：
+            - **Windows**：原生 `XInputGetState`（蓝牙 / 2.4G / 有线全支持 + 实时蓝牙电量指示）、Windows UI Automation (`IUIAutomation`)、`SendInput` 与透明鼠标穿透蓝框。
+            - **macOS**：原生 IOKit HID / GameController（蓝牙 / USB 手柄）、Apple `CoreGraphics` (`CGEvent`)、`AXUIElement` 辅助功能自动化与系统苹方字体。
+          - **零代码注入**：全程仅调用操作系统官方无障碍与输入接口，绝不侵入目标应用。
           - **右扳机 \`RT\` 按住说话（Push-to-Talk）**：直接触发 Antigravity（\`Record voice memo\`）与 ChatGPT 桌面版（\`听写\`）自带语音识别，松手结束。
-          - **左摇杆模拟力度控速选对话**：根据推力大小非线性连续调速，搭配原生 Win32 透明鼠标穿透蓝色高亮框（不抢鼠标、不抢焦点、不跳项），按下左摇杆（\`L3\`）直接进入。
-          - **右摇杆独立滚动主对话区**：无论鼠标在何处，始终平滑滚动中间对话内容区。
-          - **左肩键 \`LB\` 一键切换 ChatGPT ↔ Codex 模式**：在 ChatGPT 桌面版中一键互切，其他场景默认无动作。
-          - **纯原生图形化改键界面**：实时手柄按键高亮、按前台窗口自动切换方案、支持短按 / 松开 / 长按 / 连发及一键同步。
+          - **左摇杆模拟力度控速选对话**：根据推力大小非线性连续调速，按下左摇杆（\`L3\`）直接进入。
+          - **右摇杆独立滚动主对话区** + **左肩键 \`LB\` 一键切换 ChatGPT ↔ Codex 模式**。
+          - **许可证**：**MIT + NO CLAUDE License (MITNC-1.0)**。
 
-          ### 使用方式
-          1. 下载下方 \`$asset\` 直接运行（无需安装任何运行时）。
-          2. 将手柄切至 **PC / XInput 模式**（如后台运行 Steam，建议关闭 Steam 控制器「桌面布局」）。
-          3. 许可证：**MIT + NO CLAUDE License (MITNC-1.0)**。
+          ### 使用提示
+          - **Windows**：直接运行 \`$winAsset\`（如后台运行 Steam，建议关闭 Steam 控制器「桌面布局」）。
+          - **macOS**：解压后运行 \`padflow\`，首次使用请在 **系统设置 → 隐私与安全性 → 辅助功能** 中授予权限。
           "@ | Set-Content -Encoding UTF8 release_notes.md
 
-          gh release create "$tag" "$asset" --repo "${{ github.repository }}" --title "PadFlow $tag" --notes-file release_notes.md
+          gh release create "$tag" "$winAsset" "$macAsset" --repo "${{ github.repository }}" --title "PadFlow $tag" --notes-file release_notes.md

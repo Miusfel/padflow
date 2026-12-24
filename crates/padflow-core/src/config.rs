@@ -149,7 +149,7 @@ pub fn default_config() -> AppConfig {
     let antigravity_profile = Profile {
         id: "antigravity".to_string(),
         name: "Antigravity (反重力)".to_string(),
-        match_processes: vec!["antigravity.exe".to_string()],
+        match_processes: vec!["antigravity.exe".to_string(), "Antigravity".to_string()],
         match_title_contains: vec!["Antigravity".to_string()],
         bindings: ag_bindings,
     };
@@ -185,7 +185,7 @@ pub fn default_config() -> AppConfig {
     let chatgpt_profile = Profile {
         id: "chatgpt".to_string(),
         name: "ChatGPT 桌面版".to_string(),
-        match_processes: vec!["chatgpt.exe".to_string()],
+        match_processes: vec!["chatgpt.exe".to_string(), "ChatGPT".to_string()],
         match_title_contains: vec!["ChatGPT".to_string()],
         bindings: gpt_bindings,
     };

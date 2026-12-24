@@ -64,7 +64,12 @@ pub fn get_foreground_window_info() -> ForegroundWindowInfo {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn get_foreground_window_info() -> ForegroundWindowInfo {
+    crate::macos::get_foreground_window_info()
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn get_foreground_window_info() -> ForegroundWindowInfo {
     ForegroundWindowInfo::default()
 }
